@@ -1,5 +1,7 @@
+import { Editor } from "./Editor";
+
 function App() {
-  return <></>;
+  return <Editor />;
 }
 
 export default App;
