@@ -2,7 +2,34 @@ import { useState } from "react";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { Canvas } from "./Canvas";
-import { type Node } from "./RenderNode";
+import {
+  type Node,
+  type NodeProps,
+  type NodeType,
+  type Spacing,
+  type TextSize,
+  type FontWeight,
+  type TextAlign,
+  type Color,
+  type ColorShade,
+  type BorderRadius,
+  type Shadow,
+  buildClassName,
+  SPACING_OPTIONS,
+  TEXT_SIZE_OPTIONS,
+  FONT_WEIGHT_OPTIONS,
+  TEXT_ALIGN_OPTIONS,
+  COLOR_OPTIONS,
+  COLOR_SHADE_OPTIONS,
+  BORDER_RADIUS_OPTIONS,
+  SHADOW_OPTIONS,
+  formatOptionLabel,
+} from "./RenderNode";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "./components/ui/native-select";
+import { SelectOptions } from "./components/SelectOptions";
 
 function generateId(): string {
   return Math.random().toString(36).substring(2, 9);
@@ -62,7 +89,7 @@ export function Editor() {
   const [tree, setTree] = useState<Node>({
     id: "root",
     type: "section",
-    props: { className: "p-8" },
+    props: { padding: "8" },
     children: [],
   });
 
@@ -71,8 +98,8 @@ export function Editor() {
 
   const handleAddItem = (
     e: React.MouseEvent<HTMLButtonElement>,
-    type: string,
-    props: Record<string, any>
+    type: NodeType,
+    props: NodeProps
   ) => {
     e.stopPropagation();
     const newNode: Node = {
@@ -93,14 +120,18 @@ export function Editor() {
   };
 
   const addSection = (e: React.MouseEvent<HTMLButtonElement>) => {
-    handleAddItem(e, "section", { className: "p-4 border rounded" });
+    handleAddItem(e, "section", {
+      padding: "4",
+      border: true,
+      borderRadius: "md",
+    });
   };
 
   const addParagraph = (e: React.MouseEvent<HTMLButtonElement>) => {
     handleAddItem(e, "paragraph", { text: "New Paragraph" });
   };
 
-  const updateNodeProps = (id: string, newProps: Record<string, any>) => {
+  const updateNodeProps = (id: string, newProps: NodeProps) => {
     setTree((prev) =>
       updateNodeInTree(prev, id, (node) => ({
         ...node,
@@ -112,20 +143,10 @@ export function Editor() {
   const exportCode = () => {
     const generateCode = (node: Node, indent = 0): string => {
       const spaces = "  ".repeat(indent);
-      const propsStr = node.props
-        ? Object.entries(node.props)
-            .map(([key, value]) => {
-              if (key === "className") {
-                return `className="${value}"`;
-              }
-              if (typeof value === "string") {
-                return `${key}="${value}"`;
-              }
-              return "";
-            })
-            .filter(Boolean)
-            .join(" ")
-        : "";
+
+      // Build className from structured props
+      const className = node.props ? buildClassName(node.props) : "";
+      const propsStr = className ? `className="${className}"` : "";
 
       const hasChildren = node.children && node.children.length > 0;
       const hasText = node.props?.text;
@@ -136,19 +157,16 @@ export function Editor() {
           .map((child) => generateCode(child, indent + 1))
           .join("\n")}\n${spaces}`;
       } else if (hasText && node.props) {
-        childrenCode = node.props.text;
+        childrenCode = node.props.text || "";
       }
 
       switch (node.type) {
         case "section":
           return `${spaces}<div ${propsStr}>${childrenCode}</div>`;
         case "heading":
-        case "h1":
           return `${spaces}<h1 ${propsStr}>${childrenCode}</h1>`;
-        case "p":
+        case "paragraph":
           return `${spaces}<p ${propsStr}>${childrenCode}</p>`;
-        case "div":
-          return `${spaces}<div ${propsStr}>${childrenCode}</div>`;
         case "button":
           return `${spaces}<button ${propsStr}>${childrenCode}</button>`;
         default:
@@ -203,7 +221,7 @@ ${generateCode(tree, 1)}
         <Canvas tree={tree} selectId={setSelectedId} selectedId={selectedId} />
       </div>
 
-      <div className="w-64 border-l p-4 bg-gray-50">
+      <div className="w-64 border-l p-4 bg-gray-50 overflow-y-auto">
         <h2 className="font-bold mb-4">Props</h2>
         {selectedNode ? (
           <div className="space-y-4">
@@ -211,38 +229,300 @@ ${generateCode(tree, 1)}
               <label className="text-sm font-medium mb-1 block">Type</label>
               <div className="text-sm text-gray-600">{selectedNode.type}</div>
             </div>
-            {selectedNode.type === "heading" || selectedNode.type === "h1" ? (
+
+            {/* Text content for text elements */}
+            {(selectedNode.type === "heading" ||
+              selectedNode.type === "paragraph" ||
+              selectedNode.type === "button") && (
               <div>
                 <label className="text-sm font-medium mb-1 block">Text</label>
                 <Input
                   value={selectedNode.props?.text || ""}
                   onChange={(e) =>
-                    updateNodeProps(selectedId!, { text: e.target.value })
+                    updateNodeProps(selectedId!, {
+                      ...selectedNode.props,
+                      text: e.target.value,
+                    })
                   }
                 />
               </div>
-            ) : null}
-            {selectedNode.type === "p" ? (
-              <div>
-                <label className="text-sm font-medium mb-1 block">Text</label>
-                <Input
-                  value={selectedNode.props?.text || ""}
-                  onChange={(e) =>
-                    updateNodeProps(selectedId!, { text: e.target.value })
-                  }
-                />
-              </div>
-            ) : null}
+            )}
+
+            {/* Typography */}
+            {(selectedNode.type === "heading" ||
+              selectedNode.type === "paragraph") && (
+              <>
+                <div>
+                  <label className="text-sm font-medium mb-1 block">
+                    Text Size
+                  </label>
+                  <NativeSelect
+                    value={selectedNode.props?.textSize || ""}
+                    onChange={(e) =>
+                      updateNodeProps(selectedId!, {
+                        ...selectedNode.props,
+                        textSize: e.target.value as TextSize | undefined,
+                      })
+                    }
+                  >
+                    <SelectOptions
+                      options={TEXT_SIZE_OPTIONS}
+                      formatLabel={(value) =>
+                        value.includes("xl")
+                          ? value.toUpperCase()
+                          : formatOptionLabel(value)
+                      }
+                    />
+                  </NativeSelect>
+                </div>
+                <div>
+                  <label className="text-sm font-medium mb-1 block">
+                    Font Weight
+                  </label>
+                  <NativeSelect
+                    value={selectedNode.props?.fontWeight || ""}
+                    onChange={(e) =>
+                      updateNodeProps(selectedId!, {
+                        ...selectedNode.props,
+                        fontWeight: e.target.value as FontWeight | undefined,
+                      })
+                    }
+                  >
+                    <SelectOptions options={FONT_WEIGHT_OPTIONS} />
+                  </NativeSelect>
+                </div>
+                <div>
+                  <label className="text-sm font-medium mb-1 block">
+                    Text Align
+                  </label>
+                  <NativeSelect
+                    value={selectedNode.props?.textAlign || ""}
+                    onChange={(e) =>
+                      updateNodeProps(selectedId!, {
+                        ...selectedNode.props,
+                        textAlign: e.target.value as TextAlign | undefined,
+                      })
+                    }
+                  >
+                    <SelectOptions options={TEXT_ALIGN_OPTIONS} />
+                  </NativeSelect>
+                </div>
+              </>
+            )}
+
+            {/* Colors */}
             <div>
               <label className="text-sm font-medium mb-1 block">
-                Class Name
+                Text Color
               </label>
-              <Input
-                value={selectedNode.props?.className || ""}
+              <div className="flex gap-2">
+                <NativeSelect
+                  value={
+                    selectedNode.props?.textColor === "white" ||
+                    selectedNode.props?.textColor === "black"
+                      ? selectedNode.props.textColor
+                      : selectedNode.props?.textColor?.split("-")[0] || ""
+                  }
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === "white" || value === "black") {
+                      updateNodeProps(selectedId!, {
+                        ...selectedNode.props,
+                        textColor: value,
+                      });
+                    } else if (value) {
+                      const color = value as Color;
+                      const shade =
+                        selectedNode.props?.textColor?.split("-")[1] || "600";
+                      updateNodeProps(selectedId!, {
+                        ...selectedNode.props,
+                        textColor:
+                          `${color}-${shade}` as `${Color}-${ColorShade}`,
+                      });
+                    } else {
+                      updateNodeProps(selectedId!, {
+                        ...selectedNode.props,
+                        textColor: undefined,
+                      });
+                    }
+                  }}
+                >
+                  <NativeSelectOption value="">None</NativeSelectOption>
+                  <NativeSelectOption value="white">White</NativeSelectOption>
+                  <NativeSelectOption value="black">Black</NativeSelectOption>
+                  <SelectOptions options={COLOR_OPTIONS} includeEmpty={false} />
+                </NativeSelect>
+                {selectedNode.props?.textColor &&
+                  selectedNode.props.textColor !== "white" &&
+                  selectedNode.props.textColor !== "black" &&
+                  selectedNode.props.textColor.includes("-") && (
+                    <NativeSelect
+                      value={
+                        selectedNode.props.textColor.split("-")[1] || "600"
+                      }
+                      onChange={(e) => {
+                        const color = selectedNode.props?.textColor?.split(
+                          "-"
+                        )[0] as Color;
+                        const shade = e.target.value as ColorShade;
+                        updateNodeProps(selectedId!, {
+                          ...selectedNode.props,
+                          textColor:
+                            `${color}-${shade}` as `${Color}-${ColorShade}`,
+                        });
+                      }}
+                    >
+                      <SelectOptions
+                        options={COLOR_SHADE_OPTIONS}
+                        includeEmpty={false}
+                      />
+                    </NativeSelect>
+                  )}
+              </div>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-1 block">
+                Background Color
+              </label>
+              <div className="flex gap-2">
+                <NativeSelect
+                  value={
+                    selectedNode.props?.backgroundColor === "white" ||
+                    selectedNode.props?.backgroundColor === "black"
+                      ? selectedNode.props.backgroundColor
+                      : selectedNode.props?.backgroundColor?.split("-")[0] || ""
+                  }
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === "white" || value === "black") {
+                      updateNodeProps(selectedId!, {
+                        ...selectedNode.props,
+                        backgroundColor: value,
+                      });
+                    } else if (value) {
+                      const color = value as Color;
+                      const shade =
+                        selectedNode.props?.backgroundColor?.split("-")[1] ||
+                        "500";
+                      updateNodeProps(selectedId!, {
+                        ...selectedNode.props,
+                        backgroundColor:
+                          `${color}-${shade}` as `${Color}-${ColorShade}`,
+                      });
+                    } else {
+                      updateNodeProps(selectedId!, {
+                        ...selectedNode.props,
+                        backgroundColor: undefined,
+                      });
+                    }
+                  }}
+                >
+                  <NativeSelectOption value="">None</NativeSelectOption>
+                  <NativeSelectOption value="white">White</NativeSelectOption>
+                  <NativeSelectOption value="black">Black</NativeSelectOption>
+                  <NativeSelectOption value="gray">Gray</NativeSelectOption>
+                  <NativeSelectOption value="blue">Blue</NativeSelectOption>
+                  <NativeSelectOption value="red">Red</NativeSelectOption>
+                  <NativeSelectOption value="green">Green</NativeSelectOption>
+                  <NativeSelectOption value="yellow">Yellow</NativeSelectOption>
+                  <NativeSelectOption value="purple">Purple</NativeSelectOption>
+                  <NativeSelectOption value="pink">Pink</NativeSelectOption>
+                  <NativeSelectOption value="indigo">Indigo</NativeSelectOption>
+                </NativeSelect>
+                {selectedNode.props?.backgroundColor &&
+                  selectedNode.props.backgroundColor !== "white" &&
+                  selectedNode.props.backgroundColor !== "black" &&
+                  selectedNode.props.backgroundColor.includes("-") && (
+                    <NativeSelect
+                      value={
+                        selectedNode.props.backgroundColor.split("-")[1] ||
+                        "500"
+                      }
+                      onChange={(e) => {
+                        const color =
+                          selectedNode.props?.backgroundColor?.split(
+                            "-"
+                          )[0] as Color;
+                        const shade = e.target.value as ColorShade;
+                        updateNodeProps(selectedId!, {
+                          ...selectedNode.props,
+                          backgroundColor:
+                            `${color}-${shade}` as `${Color}-${ColorShade}`,
+                        });
+                      }}
+                    >
+                      <SelectOptions
+                        options={COLOR_SHADE_OPTIONS}
+                        includeEmpty={false}
+                      />
+                    </NativeSelect>
+                  )}
+              </div>
+            </div>
+
+            {/* Spacing */}
+            <div>
+              <label className="text-sm font-medium mb-1 block">Padding</label>
+              <NativeSelect
+                value={selectedNode.props?.padding || ""}
                 onChange={(e) =>
-                  updateNodeProps(selectedId!, { className: e.target.value })
+                  updateNodeProps(selectedId!, {
+                    ...selectedNode.props,
+                    padding: e.target.value as Spacing | undefined,
+                  })
                 }
-              />
+              >
+                <SelectOptions options={SPACING_OPTIONS} emptyLabel="None" />
+              </NativeSelect>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-1 block">Margin</label>
+              <NativeSelect
+                value={selectedNode.props?.margin || ""}
+                onChange={(e) =>
+                  updateNodeProps(selectedId!, {
+                    ...selectedNode.props,
+                    margin: e.target.value as Spacing | undefined,
+                  })
+                }
+              >
+                <SelectOptions options={SPACING_OPTIONS} emptyLabel="None" />
+              </NativeSelect>
+            </div>
+
+            {/* Borders */}
+            <div>
+              <label className="text-sm font-medium mb-1 block">
+                Border Radius
+              </label>
+              <NativeSelect
+                value={selectedNode.props?.borderRadius || ""}
+                onChange={(e) =>
+                  updateNodeProps(selectedId!, {
+                    ...selectedNode.props,
+                    borderRadius: e.target.value as BorderRadius | undefined,
+                  })
+                }
+              >
+                <SelectOptions
+                  options={BORDER_RADIUS_OPTIONS}
+                  emptyLabel="None"
+                />
+              </NativeSelect>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-1 block">Shadow</label>
+              <NativeSelect
+                value={selectedNode.props?.shadow || ""}
+                onChange={(e) =>
+                  updateNodeProps(selectedId!, {
+                    ...selectedNode.props,
+                    shadow: e.target.value as Shadow | undefined,
+                  })
+                }
+              >
+                <SelectOptions options={SHADOW_OPTIONS} emptyLabel="None" />
+              </NativeSelect>
             </div>
           </div>
         ) : (
